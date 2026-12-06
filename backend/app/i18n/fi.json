@@ -17,6 +17,7 @@
     "entries": "Kirjaukset",
     "date": "Päivä",
     "time": "Aika",
+    "pickedProjects": "Rajattu projekteihin",
     "project": "Projekti",
     "task": "Nimike",
     "description": "Kuvaus",

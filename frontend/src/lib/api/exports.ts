@@ -17,6 +17,12 @@ export interface PdfQuery {
   tz: string;
   /** The UI language; the PDF is written in it. */
   locale: string;
+  /**
+   * With scope "period" or "team": only these projects' hours, "none" being
+   * the time booked without a project. Left out, every project; so never
+   * empty, which the query string would drop (see lib/reportProjects.ts).
+   */
+  project?: string[];
 }
 
 export function fetchPdf(params: PdfQuery): Promise<DownloadedFile> {

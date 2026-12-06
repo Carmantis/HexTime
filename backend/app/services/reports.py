@@ -17,7 +17,7 @@ from enum import StrEnum
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session, lazyload
 
 from app.core.errors import NotFoundError, ValidationFailedError
@@ -129,6 +129,23 @@ class Summary:
     labels: dict[str, str] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class ProjectFilter:
+    """The projects a report is limited to, picked by the user.
+
+    ``None`` in place of a filter means every project. ``no_project`` keeps
+    the time booked without a project. A project id the user cannot see
+    simply matches nothing: the rest of the query still decides whose
+    entries are read.
+    """
+
+    ids: frozenset[UUID] = frozenset()
+    no_project: bool = False
+
+    def matches(self, project_id: UUID | None) -> bool:
+        return self.no_project if project_id is None else project_id in self.ids
+
+
 def zone_info(name: str) -> ZoneInfo:
     """An IANA time zone, or a validation error naming the bad value."""
     try:
@@ -235,6 +252,7 @@ def summarize(
     team_id: UUID | None = None,
     mine_only: bool = False,
     team_time_zone: str = "UTC",
+    projects: ProjectFilter | None = None,
 ) -> Summary:
     """Totals of finished entries that start inside the range.
 
@@ -262,6 +280,8 @@ def summarize(
 
     ``project_id`` narrows the totals to one project, which is what "hours per
     task" needs: task names only mean something inside their own project.
+
+    ``projects`` narrows them to the projects the user picked for a report.
     """
     if starts_before <= starts_from:
         raise ValidationFailedError("'to' must be after 'from'")
@@ -285,6 +305,7 @@ def summarize(
         team_id=team_id,
         mine_only=mine_only,
         with_tags=not team_wide,
+        projects=projects,
     )
 
     buckets: dict[str, _Accumulator] = {}
@@ -325,6 +346,7 @@ def summarize_team(
     starts_before: datetime,
     tz: str = "UTC",
     team_time_zone: str = "UTC",
+    projects: ProjectFilter | None = None,
 ) -> TeamSummaries:
     """A team report by project, by member, and by member within each project.
 
@@ -342,6 +364,7 @@ def summarize_team(
         starts_before=starts_before,
         team_id=team_id,
         with_tags=False,
+        projects=projects,
     )
 
     by_project: dict[str, _Accumulator] = {}
@@ -407,6 +430,7 @@ def _entries_query(
     team_id: UUID | None = None,
     mine_only: bool = False,
     with_tags: bool = True,
+    projects: ProjectFilter | None = None,
 ) -> Select[tuple[TimeEntry]]:
     """The finished entries a summary counts. Team membership is checked
     before this (_check_team).
@@ -431,6 +455,11 @@ def _entries_query(
         )
     if project_id is not None:
         query = query.where(TimeEntry.project_id == project_id)
+    if projects is not None:
+        picked = TimeEntry.project_id.in_(projects.ids)
+        query = query.where(
+            or_(picked, TimeEntry.project_id.is_(None)) if projects.no_project else picked
+        )
     if not with_tags:
         query = query.options(lazyload(TimeEntry.tags))
     return query.order_by(TimeEntry.started_at)

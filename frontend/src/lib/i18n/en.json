@@ -78,7 +78,13 @@
     "exportTeamPdfHint": "Download the team report: totals per member and per project",
     "exportMinePdf": "My hours in the team",
     "exportMinePdfHint": "Download your own entries on the team's projects as a PDF",
-    "exportMyProjectPdf": "My hours in the project"
+    "exportMyProjectPdf": "My hours in the project",
+    "pickProjectsTitle": "Choose the report's projects",
+    "pickProjectsHelp": "The report has only the picked projects' hours.",
+    "pickAllProjects": "All projects",
+    "pickedCount": "{n} of {total} picked",
+    "cancel": "Cancel",
+    "exportPicked": "Create PDF"
   },
   "projects": {
     "title": "Projects",

@@ -116,8 +116,21 @@ export const api = {
   download,
 };
 
-/** Build a query string, leaving out anything not given. */
-export function query(params: Record<string, string | number | boolean | undefined>): string {
-  const pairs = Object.entries(params).filter(([, value]) => value !== undefined);
-  return pairs.length ? `?${new URLSearchParams(pairs.map(([k, v]) => [k, String(v)]))}` : '';
+type QueryValue = string | number | boolean | undefined;
+
+/**
+ * Build a query string, leaving out anything not given. A list repeats its
+ * key once per item (`project=a&project=b`), the form FastAPI reads as a list.
+ */
+export function query(params: Record<string, QueryValue | readonly string[]>): string {
+  const pairs: [string, string][] = [];
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) pairs.push([key, item]);
+    } else {
+      pairs.push([key, String(value)]);
+    }
+  }
+  return pairs.length ? `?${new URLSearchParams(pairs)}` : '';
 }

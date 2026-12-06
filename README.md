@@ -7,7 +7,7 @@ Time tracking for one person on their own computer, or for a whole organisation 
 - **Timer and entries**: start and stop a timer, or enter time by hand; edit it afterwards.
 - **Projects, tasks and tags**, with billable hours and hourly rates.
 - **Day, week, month and year views**, and reports with charts.
-- **PDF reports** for a period, a project or a team.
+- **PDF reports** for a period, a project or a team, limited to the projects you pick.
 - **Finnish and English**, a dark theme by default and a light one.
 
 ## Two ways to run it

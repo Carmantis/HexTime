@@ -78,7 +78,13 @@
     "exportTeamPdfHint": "Lataa tiimin raportti: jäsenten ja projektien kokonaistunnit",
     "exportMinePdf": "Omat tuntini tiimissä",
     "exportMinePdfHint": "Lataa omat kirjauksesi tiimin projekteille PDF-tiedostona",
-    "exportMyProjectPdf": "Omat tunnit projektista"
+    "exportMyProjectPdf": "Omat tunnit projektista",
+    "pickProjectsTitle": "Valitse raportin projektit",
+    "pickProjectsHelp": "Raporttiin tulevat vain valittujen projektien tunnit.",
+    "pickAllProjects": "Kaikki projektit",
+    "pickedCount": "{n}/{total} valittu",
+    "cancel": "Peruuta",
+    "exportPicked": "Luo PDF"
   },
   "projects": {
     "title": "Projektit",

@@ -260,6 +260,16 @@ def _entry_section(c: _Context, entries: list[EntryLine], *, with_project: bool)
     return story
 
 
+def _picked_projects(c: _Context, lines: list[GroupLine]) -> list[str]:
+    """A header line naming the projects the user picked, so a reader can
+    tell the report leaves the others out. Only those with time are named:
+    the others add nothing to it."""
+    if not lines:
+        return []
+    names = ", ".join(line.name or c.t("pdf.noProject") for line in lines)
+    return [f"{c.t('pdf.pickedProjects')}: {names}"]
+
+
 def _footer(t: Translate) -> object:
     def draw(canvas: Canvas, doc: SimpleDocTemplate) -> None:
         canvas.saveState()
@@ -321,6 +331,8 @@ def render_period_pdf(report: PeriodReport, locale: str) -> bytes:
     """The period report as PDF bytes, in the given language."""
     c = _context(locale, report.totals.currency)
     meta = [f"{c.t('pdf.team')}: {report.team_name}"] if report.team_name else []
+    if report.filtered:
+        meta += _picked_projects(c, report.projects)
     body: list[Flowable] = [_summary(c, report.totals), Spacer(1, 6 * mm)]
     if not report.entries:
         body.append(_p(c.t("pdf.noEntries"), c.s["cell_muted"]))
@@ -370,6 +382,8 @@ def render_team_pdf(report: TeamReport, locale: str) -> bytes:
     """A team's report as PDF bytes: totals only, never single entries."""
     c = _context(locale, report.totals.currency)
     meta = [f"{c.t('pdf.team')}: {report.team_name}"]
+    if report.filtered:
+        meta += _picked_projects(c, report.projects)
 
     body: list[Flowable] = [_summary(c, report.totals), Spacer(1, 6 * mm)]
     if not report.projects:

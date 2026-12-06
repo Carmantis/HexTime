@@ -17,6 +17,7 @@
     "entries": "Entries",
     "date": "Date",
     "time": "Time",
+    "pickedProjects": "Limited to projects",
     "project": "Project",
     "task": "Task",
     "description": "Description",

@@ -19,7 +19,7 @@ from app.models import Project, Task, Team, TimeEntry, User
 from app.services import entries as entries_service
 from app.services import ownership, reports
 from app.services import projects as projects_service
-from app.services.reports import GroupBy, Summary
+from app.services.reports import GroupBy, ProjectFilter, Summary
 
 #: A PDF lists every entry, so its range is capped like the day-by-day summary.
 MAX_DAYS = reports.MAX_DAYS
@@ -81,6 +81,9 @@ class PeriodReport:
     entries: list[EntryLine]
     #: Set when the report covers only the user's hours on one team's projects.
     team_name: str | None = None
+    #: True when the user picked which projects the report covers; its
+    #: project lines then name them.
+    filtered: bool = False
 
 
 @dataclass(frozen=True)
@@ -121,6 +124,8 @@ class TeamReport:
     members: list[GroupLine]
     projects: list[GroupLine]
     breakdown: list[ProjectMembers]
+    #: True when the user picked which of the team's projects it covers.
+    filtered: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -245,11 +250,15 @@ def build_period_report(
     starts_before: datetime,
     tz: str,
     team_id: UUID | None = None,
+    projects: ProjectFilter | None = None,
 ) -> PeriodReport:
     """Totals, per-project lines and the entry list for one half-open range.
 
     With ``team_id``: only the user's own hours on that team's projects, for
     reporting one's work in the team. Still nobody else's entries.
+
+    With ``projects``: only the projects the user picked, totals and entries
+    alike.
     """
     _check_range(starts_from, starts_before)
     team = None
@@ -266,11 +275,14 @@ def build_period_report(
         tz=tz,
         team_id=team_id,
         mine_only=True,
+        projects=projects,
     )
     rows = _finished_entries(db, user, starts_from, starts_before)
     if team is not None:
         team_projects = set(db.scalars(select(Project.id).where(Project.owner_team_id == team.id)))
         rows = [entry for entry in rows if entry.project_id in team_projects]
+    if projects is not None:
+        rows = [entry for entry in rows if projects.matches(entry.project_id)]
 
     return PeriodReport(
         header=_header(user, starts_from, starts_before, tz),
@@ -278,6 +290,7 @@ def build_period_report(
         projects=_group_lines(db, summary, Project),
         entries=_entry_lines(db, rows, reports.zone_info(tz)),
         team_name=team.name if team else None,
+        filtered=projects is not None,
     )
 
 
@@ -347,9 +360,12 @@ def build_team_report(
     starts_before: datetime,
     tz: str,
     team_time_zone: str = "UTC",
+    projects: ProjectFilter | None = None,
 ) -> TeamReport:
     """A team's totals for a half-open range: per member, per project, and
     per member within each project. For anyone in the team.
+
+    With ``projects``: only those of the team's projects.
 
     Whole days of ``team_time_zone``, as on screen; see reports.summarize().
     """
@@ -373,17 +389,18 @@ def build_team_report(
         starts_before=starts_before,
         tz=tz,
         team_time_zone=team_time_zone,
+        projects=projects,
     )
     by_project = summaries.by_project
 
-    projects = _group_lines(db, by_project, Project)
+    lines = _group_lines(db, by_project, Project)
     breakdown = [
         ProjectMembers(
             project=line,
             members=_member_lines(summaries.members_by_project[group.key]),
         )
         # Every entry in a team report has a project: the team's.
-        for group, line in zip(by_project.groups, projects, strict=True)
+        for group, line in zip(by_project.groups, lines, strict=True)
     ]
 
     return TeamReport(
@@ -394,6 +411,7 @@ def build_team_report(
         team_name=team.name,
         totals=_totals(by_project),
         members=_member_lines(summaries.by_member),
-        projects=projects,
+        projects=lines,
         breakdown=breakdown,
+        filtered=projects is not None,
     )

@@ -12,6 +12,7 @@
   import Chart from '$lib/components/Chart.svelte';
   import DateRangeNav from '$lib/components/DateRangeNav.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
+  import ProjectPicker from '$lib/components/ProjectPicker.svelte';
   import { chartTokens, hourAxis, hoursLabel } from '$lib/chart';
   import {
     formatDuration,
@@ -26,6 +27,7 @@
   import { isPlainKey } from '$lib/keyboard';
   import { formatCents } from '$lib/money';
   import { SWATCHES } from '$lib/palette';
+  import type { ProjectOption } from '$lib/reportProjects';
   import { appConfig } from '$lib/stores/config.svelte';
   import { picker, refreshPicker } from '$lib/stores/picker.svelte';
   import { theme } from '$lib/stores/theme.svelte';
@@ -64,14 +66,20 @@
   type Export = 'period' | 'project' | 'team' | 'mine';
   let exporting = $state<Export | null>(null);
   let exportError = $state<string | null>(null);
+  /**
+   * The PDF whose projects are being picked. A period or team PDF first asks
+   * which projects it covers; a project PDF is one project already.
+   */
+  let picking = $state<Exclude<Export, 'project'> | null>(null);
 
   /**
    * Fetch the PDF for what is on screen and hand it to the browser.
    *
    * The backend builds it from the same reports service as this view, in the
    * UI's language and the browser's time zone, so the numbers match.
+   * ``project`` limits it to the picked projects; undefined is all of them.
    */
-  async function exportPdf(which: Export): Promise<void> {
+  async function exportPdf(which: Export, project?: string[]): Promise<void> {
     exporting = which;
     exportError = null;
     const inTeam = which === 'team' || which === 'mine';
@@ -84,6 +92,7 @@
         to: range.end.toISOString(),
         tz: localTimeZone(),
         locale: locale.current,
+        project,
       });
       await saveFile(file);
     } catch (error) {
@@ -177,6 +186,27 @@
   $effect(() => {
     if (appConfig.isServer) void refreshPicker();
   });
+
+  /**
+   * What the PDF dialog offers: the projects with time in this period, as on
+   * screen (the team's projects in a team report), busiest first.
+   */
+  const projectOptions = $derived<ProjectOption[]>(
+    (byProject?.groups ?? [])
+      .filter((group) => group.total_seconds > 0)
+      .map((group) => ({
+        key: group.key,
+        name: projectName(group.key),
+        color: group.key === 'none' ? null : projectColor(group.key, '') || null,
+        total_seconds: group.total_seconds,
+      })),
+  );
+
+  function pickedExport(project: string[] | undefined): void {
+    const which = picking;
+    picking = null;
+    if (which) void exportPdf(which, project);
+  }
 
   /** Projects with time in this period, busiest first — the task picker's options. */
   const projectsWithTime = $derived(
@@ -381,6 +411,8 @@
   const hasData = $derived((byProject?.total_seconds ?? 0) > 0);
 
   function onkeydown(event: KeyboardEvent): void {
+    // Not while the PDF dialog is open: its projects are this period's.
+    if (picking) return;
     if (isPlainKey(event, 'ArrowLeft')) {
       event.preventDefault();
       anchor = shiftRange(anchor, mode, -1);
@@ -423,7 +455,7 @@
       {/if}
       {#if teamId}
         <Button
-          onclick={() => exportPdf('team')}
+          onclick={() => (picking = 'team')}
           disabled={!hasData || exporting !== null}
           title={t('reports.exportTeamPdfHint')}
         >
@@ -432,7 +464,7 @@
         </Button>
         <Button
           variant="ghost"
-          onclick={() => exportPdf('mine')}
+          onclick={() => (picking = 'mine')}
           disabled={!hasData || exporting !== null}
           title={t('reports.exportMinePdfHint')}
         >
@@ -441,7 +473,7 @@
         </Button>
       {:else}
         <Button
-          onclick={() => exportPdf('period')}
+          onclick={() => (picking = 'period')}
           disabled={!hasData || exporting !== null}
           title={t('reports.exportPdfHint')}
         >
@@ -589,6 +621,15 @@
     {/if}
   {/if}
 </section>
+
+{#if picking}
+  <ProjectPicker
+    title={t('reports.pickProjectsTitle')}
+    options={projectOptions}
+    onclose={() => (picking = null)}
+    onexport={pickedExport}
+  />
+{/if}
 
 <style>
   .view {
